@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>LangGraph AI Assistant</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f0f2f5; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        #chat-container { width: 90%; max-width: 800px; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.1); }
+        h2 { color: #1a73e8; margin-top: 0; }
+        #chat-box { height: 450px; overflow-y: auto; border: 1px solid #e0e0e0; margin-bottom: 15px; padding: 15px; border-radius: 8px; background: #fafafa; }
+        .user { color: #155724; font-weight: bold; background: #d4edda; padding: 8px; border-radius: 5px; margin: 10px 0; align-self: flex-end; }
+        .ai { color: #1a73e8; margin-bottom: 20px; background: #e8f0fe; padding: 10px; border-radius: 8px; line-height: 1.5; }
+        #status { font-style: italic; color: #666; font-size: 0.9em; height: 20px; margin-bottom: 5px; }
+        .input-area { display: flex; gap: 10px; }
+        input { flex-grow: 1; padding: 12px; border: 1px solid #ccc; border-radius: 6px; outline: none; }
+        input:focus { border-color: #1a73e8; }
+        button { padding: 10px 25px; cursor: pointer; background: #1a73e8; color: white; border: none; border-radius: 6px; font-weight: bold; transition: background 0.3s; }
+        button:hover { background: #1557b0; }
+        .node-tag { font-size: 0.7em; background: #ddd; padding: 2px 5px; border-radius: 3px; margin-right: 5px; color: #555; }
+    </style>
+</head>
+<body onload="loadHistory()">
+    <div id="chat-container">
+        <h2>LangGraph Agentic Assistant</h2>
+        <div id="chat-box"></div>
+        <div id="status"></div>
+        <div class="input-area">
+            <input type="text" id="userInput" placeholder="Ask anything, or use 'news' for web search..." onkeypress="if(event.key === 'Enter') askAI()">
+            <button onclick="askAI()">Send</button>
+        </div>
+    </div>
+
+    <script>
+        const chatBox = document.getElementById('chat-box');
+        const status = document.getElementById('status');
+        const input = document.getElementById('userInput');
+
+        // 1. Function to load chat history from Django Database on page load
+        async function loadHistory() {
+            try {
+                const response = await fetch('/api/chat/');
+                const history = await response.json();
+                history.forEach(msg => {
+                    chatBox.innerHTML += `<div class="user">You: ${msg.user}</div>`;
+                    chatBox.innerHTML += `<div class="ai">AI: ${msg.ai}</div>`;
+                });
+                chatBox.scrollTop = chatBox.scrollHeight;
+            } catch (e) { console.log("No history found."); }
+        }
+
+        // 2. Main Chat function
+        async function askAI() {
+            const message = input.value;
+            if(!message) return;
+
+            // UI Update: Add User Message
+            chatBox.innerHTML += `<div class="user">You: ${message}</div>`;
+            input.value = "";
+            
+            // Recruiter-First Feature: Show Node Decision
+            const isSearch = message.toLowerCase().match(/news|latest|search|today/);
+            status.innerHTML = isSearch ? 
+                "<span>🔍 LangGraph Node: <b>search_web</b> (Accessing DuckDuckGo...)</span>" : 
+                "<span>🧠 LangGraph Node: <b>normal_chat</b> (Querying LLM Knowledge...)</span>";
+
+            try {
+                const response = await fetch('/api/chat/', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({message: message})
+                });
+                const data = await response.json();
+                status.innerText = "";
+                
+                if (data.reply) {
+                    const tag = isSearch ? '<span class="node-tag">WEB SEARCH</span>' : '<span class="node-tag">LLM</span>';
+                    chatBox.innerHTML += `<div class="ai">${tag} ${data.reply}</div>`;
+                } else {
+                    chatBox.innerHTML += `<div style="color:red">Error: ${data.error}</div>`;
+                }
+            } catch (e) {
+                status.innerText = "Connection error.";
+            }
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+    </script>
+</body>
+</html>
